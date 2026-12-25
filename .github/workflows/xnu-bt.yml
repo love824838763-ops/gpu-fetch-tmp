@@ -1,0 +1,76 @@
+name: xnu-bt
+on: [push, workflow_dispatch]
+
+permissions:
+  contents: write
+
+env:
+  MACOS_VERSION: "26.5"
+  KERNEL_CONFIG: DEVELOPMENT
+  MACHINE_CONFIG: SWEET
+  CCACHE: ccache
+  CCACHE_DIR: ${{ github.workspace }}/src/.ccache
+  CCACHE_COMPRESS: "1"
+  CCACHE_MAXSIZE: 2G
+  CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
+  CCACHE_COMPILERCHECK: content
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 240
+    steps:
+      - name: Clone Bergamota-ci + dxb, add BT 0xfe3b reply patch, deps
+        run: |
+          set -e
+          git clone --depth 1 -b develop https://github.com/TAOcroatia/Bergamota-ci.git src
+          echo ZGlmZiAtLWdpdCBhL2JzZC9kZXYvYmVyeWxsaXVtX2J0X2hjaS5jIGIvYnNkL2Rldi9iZXJ5bGxpdW1fYnRfaGNpLmMKLS0tIGEvYnNkL2Rldi9iZXJ5bGxpdW1fYnRfaGNpLmMKKysrIGIvYnNkL2Rldi9iZXJ5bGxpdW1fYnRfaGNpLmMKQEAgLTM4MiwxNiArMzgyLDI5IEBACiAJCXVuc2lnbmVkIGksIHAwID0gb3AgPT0gYnRfcGVuZC5vcCA/IGJ0X3BlbmQucDAgOiBidF9jbWRfcGFyYW0wKG9wKTsKKwkJdW5zaWduZWQgcGFkID0gQlRfQ09NUEFUX1BBRDsKIAotCQlwWzJdID0gNCArIEJUX0NPTVBBVF9QQUQ7CisJCS8qCisJCSAqIDB4ZmUzYjogYmx1ZXRvb3RoZCdzIGJjbV92c2MuYyBoYW5kcyB0aGlzIHJlcGx5IHRvIF9CQ01fTG93UG93ZXJDb3JlU3RhdHNFdmVudFBhcnNlciwKKwkJICogd2hpY2ggcmVhZHMgYSBmaXhlZCBzdGF0cyBzdHJ1Y3Qgb3V0IG9mIHRoZSB3aG9sZSBldmVudCBwYXJhbWV0ZXIgYnVmZmVyIChuY21kICsgb3Bjb2RlCisJCSAqICsgc3RhdHVzIGluY2x1ZGVkKTogdTMyIGZpZWxkcyBhdCBldmVyeSA0IGJ5dGVzIHVwIHRvIG9mZnNldCAweGQwICh0d28gdTE2cyBhdCAweGFjLi4pLgorCQkgKiBXaXRoIHRoZSAxNi1ieXRlIHBhZGRpbmcgdGhlIHUzMiBhdCBvZmZzZXQgMHgxNCB0cmlwcGVkICJCeXRlU3RyZWFtX051bVJlYWRCeXRlc0F2YWlsCisJCSAqICgqcEJzKSA+PSA0IiAoYmNtX3ZzYy5jOjB4M2ZkLCBibHVldG9vdGhkIGNyYXNoIGxvZyAyMDI2LTEyLTI1IDE2OjU0KSwgYWJvcnQoKSBvbgorCQkgKiBldmVyeSBzdGFydC4gQW5zd2VyIDB4ZmUzYiB3aXRoIHRoZSBmdWxsIHBhcmFtZXRlciBibG9jazogNCArIDB4ZDAgPSAweGQ0ID0gMjEyCisJCSAqIGJ5dGVzLCB6ZXJvcy4KKwkJICovCisJCWlmIChvcCA9PSAweGZlM2IpIHsKKwkJCXBhZCA9IDB4ZDA7CisJCX0KKwkJcFsyXSA9IDQgKyBwYWQ7CiAJCXBbNl0gPSAwOwogCQlwWzddID0gKHVpbnQ4X3QpcDA7Ci0JCWZvciAoaSA9IDE7IGkgPCBCVF9DT01QQVRfUEFEOyBpKyspIHsKKwkJZm9yIChpID0gMTsgaSA8IHBhZDsgaSsrKSB7CiAJCQlwWzcgKyBpXSA9IDA7CiAJCX0KIAkJYnQuY29tcGF0X2ZpeGVkKys7CiAJCXByaW50ZigiU1dFRVQgQlQ6IGNvbXBhdDogb3Bjb2RlICUjMDZ4IChPR0YgJSN4IE9DRiAlIzA1eCkgc3RhdHVzICUjMDR4IGZyb20gdGhlIGNvbnRyb2xsZXIsIGFuc3dlcmVkIGFzIHN1Y2Nlc3MgIgotCQkgICAgIndpdGggJXUgcGFyYW1ldGVyIGJ5dGVzIChmaXJzdCAlIzA0eCkgKCV1IHNvIGZhcilcbiIsIG9wLCBvcCA+PiAxMCwgb3AgJiAweDNmZiwgc3QsIEJUX0NPTVBBVF9QQUQsIHAwLAorCQkgICAgIndpdGggJXUgcGFyYW1ldGVyIGJ5dGVzIChmaXJzdCAlIzA0eCkgKCV1IHNvIGZhcilcbiIsIG9wLCBvcCA+PiAxMCwgb3AgJiAweDNmZiwgc3QsIHBhZCwgcDAsCiAJCSAgICBidC5jb21wYXRfZml4ZWQpOwotCQlyZXR1cm4gNyArIEJUX0NPTVBBVF9QQUQ7CisJCXJldHVybiA3ICsgcGFkOwogCX0KIAlpZiAoYnQuZXJyX2J1ZGdldCkgewogCQlidC5lcnJfYnVkZ2V0LS07Cg== | base64 -d > src/xnu/patches-12377/0252-beryllium-bt-vsc-stats-reply.patch
+          git init -q src/dxb
+          git -C src/dxb fetch -q --depth 1 https://github.com/blacktop/darwin-xnu-build 663906528d1cd5ea8fde7de6f16de73db9511549
+          git -C src/dxb checkout -q FETCH_HEAD
+          for f in src/xnu/patches-12377/*.patch src/xnu/patches-12377/*.sh; do cp "$f" "src/dxb/patches/26.0/sweet-$(basename "$f")"; done
+          sed -i '' 's/ARCHS="x86_64 arm64e" VALID_ARCHS="x86_64 arm64e"/ARCHS="x86_64 arm64e arm64" VALID_ARCHS="x86_64 arm64e arm64"/' src/dxb/build.sh
+          grep -c 'VALID_ARCHS="x86_64 arm64e arm64"' src/dxb/build.sh
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+          brew install jq gum bash cmake ninja ccache
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/xcodes >/dev/null
+          sudo chmod +x /usr/local/bin/xcodes
+          XC=$(ls -d /Applications/Xcode_26.1*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XC" ] || XC=$(ls -d /Applications/Xcode_26.*.app | sort -V | head -1)
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcrun --find iig
+          ls src/dxb/patches/26.0 | grep 0252
+
+      - uses: actions/cache@v4
+        with:
+          path: src/.ccache
+          key: xnu-bt-ccache-${{ github.run_id }}
+          restore-keys: xnu-bt-ccache-
+
+      - name: Build
+        run: |
+          set +e
+          cd src/dxb
+          MAKEFLAGS=-k bash build.sh > build.log 2>&1
+          rc=$?
+          grep -aE "error:|our patch does not apply|Applying patch|Skipping patch" build.log | grep -v warning | head -150
+          tail -25 build.log
+          echo "rc=$rc"
+          echo "patched-lines=$(grep -c 'pad = 0xd0' xnu/bsd/dev/beryllium_bt_hci.c)"
+          exit $rc
+
+      - name: Collect + release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp -R src/dxb/fakeroot/System/Library/Kernels/. out/ 2>/dev/null || true
+          (cd out && shasum -a 256 kernel.* > SHA256SUMS) || true
+          ls -la out
+          cat out/SHA256SUMS 2>/dev/null || true
+          gzip -c src/dxb/build.log > out/build.log.gz || true
+          gh release create "xnu-bt-${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --title "xnu-bt ${{ github.run_id }}" --notes "auto build" || true
+          for f in out/kernel.development.sweet out/SHA256SUMS out/build.log.gz; do [ -s "$f" ] && gh release upload "xnu-bt-${{ github.run_id }}" "$f" --repo "$GITHUB_REPOSITORY" --clobber || true; done
