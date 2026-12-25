@@ -1,0 +1,43 @@
+name: fetch
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download with retries from nightly.link
+        run: |
+          set -x
+          ok=0
+          for i in $(seq 1 10); do
+            for u in \
+              "https://nightly.link/TAOcroatia/Bergamota-ci/actions/runs/50623402950/gpu-userland.zip" \
+              "https://nightly.link/TAOcroatia/Bergamota-ci/actions/runs/50622336285/gpu-userland.zip" \
+              "https://nightly.link/TAOcroatia/Bergamota-ci/workflows/gpu-metal/develop/gpu-userland.zip" \
+              "https://nightly.link/TAOcroatia/Bergamota-ci/workflows/gpu-metal/develop/gpu-userland.zip?inline=false" ; do
+              rm -f gpu-userland.zip
+              code=$(curl -sL -m 200 -w '%{http_code}' -o gpu-userland.zip "$u" || echo 000)
+              sz=$(stat -c%s gpu-userland.zip 2>/dev/null || echo 0)
+              echo "try=$i code=$code size=$sz url=$u"
+              if [ "$code" = "200" ] && [ "$sz" -gt 1000000 ]; then
+                file gpu-userland.zip || true
+                (unzip -l gpu-userland.zip | head -60) || true
+                ok=1
+                break
+              fi
+              head -c 200 gpu-userland.zip; echo
+            done
+            [ "$ok" = "1" ] && break
+            sleep 20
+          done
+          [ "$ok" = "1" ] || { echo NO_LUCK; exit 1; }
+          sha256sum gpu-userland.zip
+      - name: Publish as release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create fetched gpu-userland.zip --repo "$GITHUB_REPOSITORY" --title fetched --notes "auto relay" || gh release upload fetched gpu-userland.zip --clobber --repo "$GITHUB_REPOSITORY"
