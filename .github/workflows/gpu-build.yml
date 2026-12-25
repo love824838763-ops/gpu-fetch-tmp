@@ -5,6 +5,9 @@ on:
       - '.github/workflows/gpu-build.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   GPU_METAL_WORK: /Users/runner/gpu-work
   CCACHE_DIR: /Users/runner/gpu-work/.ccache
@@ -39,8 +42,10 @@ jobs:
           mkdir -p "$GPU_METAL_WORK"
           python3 -m venv "$GPU_METAL_WORK/venv"
           "$GPU_METAL_WORK/venv/bin/pip" install --quiet meson ninja mako pyyaml packaging
+          "$GPU_METAL_WORK/venv/bin/meson" --version
           xcodebuild -version | head -1
           xcrun --sdk iphoneos --show-sdk-path
+          xcrun -sdk iphoneos metal --version 2>&1 | head -1
 
       - name: Clone libdrm 2.4.124 (msm kmd headers)
         run: |
@@ -61,14 +66,22 @@ jobs:
 
       - name: Package + publish release
         if: always()
+        working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
           if [ -d "$GPU_METAL_WORK/out-metal" ]; then tar czf out/gpu-userland.tgz -C "$GPU_METAL_WORK" out-metal out-chl 2>/dev/null || tar czf out/gpu-userland.tgz -C "$GPU_METAL_WORK" out-metal; fi
           cp "$GPU_METAL_WORK/mesa-turnip26/build-ios/meson-logs/meson-log.txt" out/meson-log.txt 2>/dev/null || true
-          { echo "== out"; ls -la out; echo "== out-metal"; ls -la "$GPU_METAL_WORK/out-metal" 2>/dev/null; echo "== work"; ls -la "$GPU_METAL_WORK" 2>/dev/null; } > out/summary.txt
+          { echo "== out"; ls -la out; echo "== out-metal"; ls -la "$GPU_METAL_WORK/out-metal" 2>/dev/null; echo "== out-chl"; ls -la "$GPU_METAL_WORK/out-chl" 2>/dev/null; echo "== work"; ls -la "$GPU_METAL_WORK" 2>/dev/null; } > out/summary.txt
           cat out/summary.txt
           sha256sum out/gpu-userland.tgz 2>/dev/null || true
           gh release create "gpu-userland-${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --title "gpu-userland ${{ github.run_id }}" --notes "auto build" || true
           for f in out/gpu-userland.tgz out/meson-log.txt out/summary.txt; do [ -s "$f" ] && gh release upload "gpu-userland-${{ github.run_id }}" "$f" --repo "$GITHUB_REPOSITORY" --clobber || true; done
+
+      - name: Upload artifact (fallback)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpu-userland
+          path: out/
