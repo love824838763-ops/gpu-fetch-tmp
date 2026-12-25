@@ -1,0 +1,74 @@
+name: gpu-build
+on:
+  push:
+    paths:
+      - '.github/workflows/gpu-build.yml'
+  workflow_dispatch:
+
+env:
+  GPU_METAL_WORK: /Users/runner/gpu-work
+  CCACHE_DIR: /Users/runner/gpu-work/.ccache
+  CCACHE_COMPRESS: "1"
+  CCACHE_MAXSIZE: 3G
+  CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime
+  CCACHE_COMPILERCHECK: content
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: bergamota-ci
+    steps:
+      - name: Clone Bergamota-ci develop + gpu/metal submodule + patches
+        working-directory: .
+        run: |
+          git clone --depth 1 -b develop https://github.com/TAOcroatia/Bergamota-ci.git bergamota-ci
+          cd bergamota-ci
+          git submodule update --init gpu/metal
+          for p in gpu/metal-patches/*.patch; do git -C gpu/metal apply "$PWD/$p"; done
+          git -C gpu/metal log --oneline -1
+          ls gpu/metal/turnip | head
+
+      - name: Deps (brew bison/glslang/pkg-config/ccache + python venv)
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
+          perl -e 'alarm 900; exec @ARGV' brew install bison glslang pkg-config ccache >/dev/null 2>&1 || echo "brew install did not finish cleanly"
+          for t in bison glslangValidator pkg-config ccache; do printf '%-16s %s\n' "$t" "$(command -v "$t" || echo MISSING)"; done
+          mkdir -p "$GPU_METAL_WORK"
+          python3 -m venv "$GPU_METAL_WORK/venv"
+          "$GPU_METAL_WORK/venv/bin/pip" install --quiet meson ninja mako pyyaml packaging
+          xcodebuild -version | head -1
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Clone libdrm 2.4.124 (msm kmd headers)
+        run: |
+          [ -d "$GPU_METAL_WORK/libdrm-src" ] || git clone -q --depth 1 --branch libdrm-2.4.124 https://gitlab.freedesktop.org/mesa/drm.git "$GPU_METAL_WORK/libdrm-src"
+
+      - name: Build Turnip (libchlorophyll.dylib)
+        run: |
+          export GPU_EAGL_VENV="$GPU_METAL_WORK/venv"
+          export GPU_EAGL_LIBDRM="$GPU_METAL_WORK/libdrm-src"
+          gpu/metal/turnip/build-turnip.sh
+
+      - name: Build Metal device + inject + probes + chl_test
+        run: |
+          export GPU_EAGL_VENV="$GPU_METAL_WORK/venv"
+          export GPU_EAGL_LIBDRM="$GPU_METAL_WORK/libdrm-src"
+          gpu/metal/turnip/build-metal.sh "$GPU_METAL_WORK/out-metal"
+          gpu/metal/turnip/build-chl-test.sh "$GPU_METAL_WORK/out-chl"
+
+      - name: Package + publish release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          if [ -d "$GPU_METAL_WORK/out-metal" ]; then tar czf out/gpu-userland.tgz -C "$GPU_METAL_WORK" out-metal out-chl 2>/dev/null || tar czf out/gpu-userland.tgz -C "$GPU_METAL_WORK" out-metal; fi
+          cp "$GPU_METAL_WORK/mesa-turnip26/build-ios/meson-logs/meson-log.txt" out/meson-log.txt 2>/dev/null || true
+          { echo "== out"; ls -la out; echo "== out-metal"; ls -la "$GPU_METAL_WORK/out-metal" 2>/dev/null; echo "== work"; ls -la "$GPU_METAL_WORK" 2>/dev/null; } > out/summary.txt
+          cat out/summary.txt
+          sha256sum out/gpu-userland.tgz 2>/dev/null || true
+          gh release create "gpu-userland-${{ github.run_id }}" --repo "$GITHUB_REPOSITORY" --title "gpu-userland ${{ github.run_id }}" --notes "auto build" || true
+          for f in out/gpu-userland.tgz out/meson-log.txt out/summary.txt; do [ -s "$f" ] && gh release upload "gpu-userland-${{ github.run_id }}" "$f" --repo "$GITHUB_REPOSITORY" --clobber || true; done
